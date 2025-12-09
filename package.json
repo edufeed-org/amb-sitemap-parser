@@ -1,0 +1,79 @@
+{
+  "name": "amb-sitemap-parser",
+  "version": "0.1.0",
+  "description": "Parse sitemaps and extract educational metadata from web pages",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "amb-sitemap-parser": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sitemap": {
+      "types": "./dist/SitemapParser.d.ts",
+      "import": "./dist/SitemapParser.js"
+    },
+    "./fetcher": {
+      "types": "./dist/PageFetcher.d.ts",
+      "import": "./dist/PageFetcher.js"
+    },
+    "./extractor": {
+      "types": "./dist/MetadataExtractor.d.ts",
+      "import": "./dist/MetadataExtractor.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "cli": "node dist/cli.js",
+    "dev": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src/**/*.ts",
+    "lint:fix": "eslint src/**/*.ts --fix",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "prepublishOnly": "npm run test && npm run build"
+  },
+  "keywords": [
+    "sitemap",
+    "parser",
+    "metadata",
+    "json-ld",
+    "crawler",
+    "educational",
+    "oer",
+    "amb",
+    "esm"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "commander": "^14.0.2",
+    "fast-xml-parser": "^5.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@typescript-eslint/eslint-plugin": "^8.46.4",
+    "@typescript-eslint/parser": "^8.46.4",
+    "@vitest/coverage-v8": "^2.1.8",
+    "@vitest/ui": "^2.1.8",
+    "eslint": "^9.39.1",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8"
+  }
+}
