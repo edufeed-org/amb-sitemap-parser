@@ -331,18 +331,31 @@ amb-sitemap-parser fetch https://example.com/course --jsonl | \
 
 Convert all resources from a sitemap to Nostr events:
 
-```bash
-# Using a while loop
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr
-  done > nostr-events.jsonl
+> ⚠️ **Important:** When using a `while read` loop with piped input, `amb-convert` can consume stdin from the outer pipeline, causing most lines to be skipped. **Always save to a temp file first**, then process:
 
-# With verbose logging (logs go to stderr, data to stdout)
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl -v | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr
-  done > nostr-events.jsonl
+```bash
+# ✅ CORRECT: Save to temp file first, then process
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl > "$TEMP_FILE"
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr 2>/dev/null
+done < "$TEMP_FILE" > nostr-events.jsonl
+
+# ❌ WRONG: Direct piping loses most lines due to stdin consumption
+# amb-sitemap-parser extract url --jsonl | while read resource; do ...
+```
+
+**Why does this happen?** When `amb-convert` runs inside the `while read` loop, it reads from stdin and inadvertently consumes input from the outer pipeline that was meant for the `read` command. This causes most lines to be skipped.
+
+**With verbose logging:**
+```bash
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl -v 2>&1 | tee /dev/stderr > "$TEMP_FILE"
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr 2>/dev/null
+done < "$TEMP_FILE" > nostr-events.jsonl
 ```
 
 ### Signing Nostr Events
@@ -350,50 +363,57 @@ amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl -v | \
 Sign events with your Nostr private key:
 
 ```bash
+# Save to temp file first (required to avoid stdin consumption issues)
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl > "$TEMP_FILE"
+
 # Using nsec (bech32 format)
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC
-  done > signed-events.jsonl
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC 2>/dev/null
+done < "$TEMP_FILE" > signed-events.jsonl
 
 # Using hex private key
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr --private-key $NOSTR_PRIVATE_KEY
-  done > signed-events.jsonl
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr --private-key $NOSTR_PRIVATE_KEY 2>/dev/null
+done < "$TEMP_FILE" > signed-events.jsonl
 ```
 
 ### Complete Workflow Examples
 
 ```bash
-# 1. Test with a single URL first
+# 1. Test with a single URL first (single resource is OK to pipe directly)
 amb-sitemap-parser fetch https://example.com/course --jsonl -v | \
   npx amb-convert amb:nostr --pretty
 
-# 2. Process first 10 resources from sitemap
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl -l 10 -v | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC
-  done > events.jsonl
+# 2. Process multiple resources (MUST use temp file approach)
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl -l 10 -v > "$TEMP_FILE"
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC 2>/dev/null
+done < "$TEMP_FILE" > events.jsonl
 
 # 3. Full sitemap conversion with signed events
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl --max-concurrency 10 -v | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC --pretty
-  done > all-events.jsonl 2> conversion.log
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl --max-concurrency 10 -v 2> extraction.log > "$TEMP_FILE"
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC --pretty 2>/dev/null
+done < "$TEMP_FILE" > all-events.jsonl
 
-# 4. Filter and convert only Course types
-amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl | \
-  jq -c 'select(.type | contains(["Course"]))' | \
-  while read resource; do 
-    echo "$resource" | npx amb-convert amb:nostr
-  done > courses-events.jsonl
+# 4. Filter and convert only Course types (jq doesn't consume stdin, so intermediate file is safe)
+amb-sitemap-parser extract https://example.com/sitemap.xml --jsonl > amb-resources.jsonl
+jq -c 'select(.type | contains(["Course"]))' amb-resources.jsonl > courses.jsonl
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr 2>/dev/null
+done < courses.jsonl > courses-events.jsonl
 
-# 5. Save AMB resources and convert separately
+# 5. Save AMB resources and convert separately (recommended approach)
 amb-sitemap-parser extract https://example.com/sitemap.xml -o amb-resources.jsonl -v
-cat amb-resources.jsonl | while read resource; do 
-  echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC
-done > nostr-events.jsonl
+while IFS= read -r resource; do 
+  echo "$resource" | npx amb-convert amb:nostr --nsec $NOSTR_NSEC 2>/dev/null
+done < amb-resources.jsonl > nostr-events.jsonl
 ```
 
 ### Why `--jsonl` Flag?
